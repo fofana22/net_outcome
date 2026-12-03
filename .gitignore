@@ -219,5 +219,15 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
+# Project data
+data/raw/
+data/processed/
+
 # Streamlit
 .streamlit/secrets.toml
+plan.txt
+
+# macOS and scraper artifacts
+.DS_Store
+downloaded_files/
+*.lock
