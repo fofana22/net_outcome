@@ -114,7 +114,9 @@ def predict_proba(model, X):
     model.eval()
     with torch.no_grad():
         proba = torch.softmax(model(torch.tensor(X.tolist(), dtype=torch.float32)), dim=1)
-    return np.array(proba.tolist())
+    # float32 softmax rows can drift from 1, so renormalize before log loss
+    proba = np.array(proba.tolist())
+    return proba / proba.sum(axis=1, keepdims=True)
 
 
 def plot_losses(train_losses, val_losses, path, title):

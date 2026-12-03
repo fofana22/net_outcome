@@ -31,7 +31,6 @@ def fit_model(X, y, C, class_weight):
     # lbfgs is the standard solver for multinomial l2 logistic regression
     model = LogisticRegression(
         C=C,
-        penalty="l2",
         class_weight=class_weight,
         solver="lbfgs",
         max_iter=MAX_ITER,
