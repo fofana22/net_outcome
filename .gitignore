@@ -231,3 +231,6 @@ plan.txt
 .DS_Store
 downloaded_files/
 *.lock
+
+# Local analysis scripts
+models/compare_bookmakers.py
