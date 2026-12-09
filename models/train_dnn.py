@@ -1,8 +1,20 @@
 import json
+import os
 import numpy as np
 import pandas as pd
-import torch
-import torch.nn as nn
+
+# torch 2.2.2 was built for NumPy 1.x, so importing it under NumPy 2 prints a harmless ABI
+# warning from numpy's C layer; mute stderr just for the import so script output stays clean
+_saved_stderr = os.dup(2)
+_null_stderr = os.open(os.devnull, os.O_WRONLY)
+os.dup2(_null_stderr, 2)
+try:
+    import torch
+    import torch.nn as nn
+finally:
+    os.dup2(_saved_stderr, 2)
+    os.close(_null_stderr)
+    os.close(_saved_stderr)
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,25 +33,20 @@ PATIENCE = 10
 SEEDS = [0, 1, 2]
 
 # small grid, scored on validation log loss
-GRID_HIDDEN = [[64], [128, 64]]
-GRID_DROPOUT = [0.0, 0.2, 0.3]
+GRID_HIDDEN = [64, 128]
 GRID_LR = [1e-3, 3e-4]
 
 
 class MatchOutcomeNet(nn.Module):
-    def __init__(self, input_dim, hidden_layers, dropout):
+    def __init__(self, input_dim, hidden_dim):
         super(MatchOutcomeNet, self).__init__()
-        self.fc1 = nn.Linear(input_dim, hidden_layers[0])
-        self.fc2 = nn.Linear(hidden_layers[0], hidden_layers[1]) if len(hidden_layers) > 1 else None
-        self.fc3 = nn.Linear(hidden_layers[-1], 3)
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, 3)
         self.relu = nn.ReLU()
-        self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        x = self.dropout(self.relu(self.fc1(x)))
-        if self.fc2 is not None:
-            x = self.dropout(self.relu(self.fc2(x)))
-        x = self.fc3(x)
+        x = self.relu(self.fc1(x))
+        x = self.fc2(x)
         return x
 
 
@@ -57,7 +64,7 @@ def make_tensor(X, y):
     return TensorDataset(X_tensor, y_tensor)
 
 
-def train_model(X_train, y_train, X_val, y_val, hidden_layers, dropout, lr, seed):
+def train_model(X_train, y_train, X_val, y_val, hidden_dim, lr, seed):
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -65,7 +72,7 @@ def train_model(X_train, y_train, X_val, y_val, hidden_layers, dropout, lr, seed
     val_X = torch.tensor(X_val.tolist(), dtype=torch.float32)
     val_y = torch.tensor(y_val.tolist(), dtype=torch.long)
 
-    model = MatchOutcomeNet(X_train.shape[1], hidden_layers, dropout)
+    model = MatchOutcomeNet(X_train.shape[1], hidden_dim)
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
 
@@ -134,12 +141,6 @@ def plot_losses(train_losses, val_losses, path, title):
     print()
 
 
-def brier_multiclass(y, proba):
-    onehot = np.zeros_like(proba)
-    onehot[np.arange(len(y)), y] = 1
-    return np.mean(np.sum((proba - onehot) ** 2, axis=1))
-
-
 def evaluate(proba, y, name):
     pred = proba.argmax(axis=1)
 
@@ -147,7 +148,6 @@ def evaluate(proba, y, name):
     print(f"  log loss : {log_loss(y, proba):.4f}")
     print(f"  accuracy : {accuracy_score(y, pred):.4f}")
     print(f"  macro F1 : {f1_score(y, pred, average='macro'):.4f}")
-    print(f"  brier    : {brier_multiclass(y, proba):.4f}")
     print()
 
     cm = confusion_matrix(y, pred)
@@ -161,39 +161,37 @@ def evaluate(proba, y, name):
 def tune(X_train, y_train, X_val, y_val):
     results = []
 
-    for hidden_layers in GRID_HIDDEN:
-        for dropout in GRID_DROPOUT:
-            for lr in GRID_LR:
-                losses, accs, epochs = [], [], []
-                for seed in SEEDS:
-                    model, best_loss, best_epoch, _, _ = train_model(
-                        X_train, y_train, X_val, y_val, hidden_layers, dropout, lr, seed)
-                    proba = predict_proba(model, X_val)
-                    losses.append(log_loss(y_val, proba))
-                    accs.append(accuracy_score(y_val, proba.argmax(axis=1)))
-                    epochs.append(best_epoch)
+    for hidden_dim in GRID_HIDDEN:
+        for lr in GRID_LR:
+            losses, accs, epochs = [], [], []
+            for seed in SEEDS:
+                model, best_loss, best_epoch, _, _ = train_model(
+                    X_train, y_train, X_val, y_val, hidden_dim, lr, seed)
+                proba = predict_proba(model, X_val)
+                losses.append(log_loss(y_val, proba))
+                accs.append(accuracy_score(y_val, proba.argmax(axis=1)))
+                epochs.append(best_epoch)
 
-                results.append({
-                    "hidden": hidden_layers,
-                    "dropout": dropout,
-                    "lr": lr,
-                    "val_log_loss": np.mean(losses),
-                    "val_log_loss_std": np.std(losses),
-                    "val_accuracy": np.mean(accs),
-                    "best_epoch": int(np.mean(epochs)),
-                })
+            results.append({
+                "hidden": hidden_dim,
+                "lr": lr,
+                "val_log_loss": np.mean(losses),
+                "val_log_loss_std": np.std(losses),
+                "val_accuracy": np.mean(accs),
+                "best_epoch": int(np.mean(epochs)),
+            })
 
     results = sorted(results, key=lambda row: row["val_log_loss"])
-    print(f"{'hidden':>12} {'dropout':>8} {'lr':>8} {'val log loss':>14} {'std':>7} {'val acc':>8} {'epoch':>6}")
+    print(f"{'hidden':>8} {'lr':>8} {'val log loss':>14} {'std':>7} {'val acc':>8} {'epoch':>6}")
     for row in results:
-        print(f"{str(row['hidden']):>12} {row['dropout']:8.1f} {row['lr']:8.0e} "
+        print(f"{row['hidden']:8d} {row['lr']:8.0e} "
               f"{row['val_log_loss']:14.4f} {row['val_log_loss_std']:7.4f} "
               f"{row['val_accuracy']:8.4f} {row['best_epoch']:6d}")
 
     print()
     best = results[0]
-    print(f"best config: hidden={best['hidden']}, dropout={best['dropout']}, "
-          f"lr={best['lr']:.0e}, val log loss={best['val_log_loss']:.4f}")
+    print(f"best config: hidden={best['hidden']}, lr={best['lr']:.0e}, "
+          f"val log loss={best['val_log_loss']:.4f}")
     print()
 
     return best
@@ -218,7 +216,7 @@ def main():
     histories = []
     for seed in SEEDS:
         model, best_loss, best_epoch, train_losses, val_losses = train_model(
-            X_train, y_train, X_val, y_val, best["hidden"], best["dropout"], best["lr"], seed)
+            X_train, y_train, X_val, y_val, best["hidden"], best["lr"], seed)
         models.append(model)
         histories.append((best_loss, seed, train_losses, val_losses))
 

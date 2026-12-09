@@ -10,7 +10,7 @@ The project compares three models with the same feature set and evaluation proto
 - Random Forest
 - Feedforward DNN
 
-Bet365 closing odds are used only as an external benchmark. They are **not** used as model features.
+Bet365 pre-match odds are used only as an external benchmark. They are **not** used as model features.
 
 ## Data
 
@@ -82,7 +82,6 @@ The feature table contains **20 numeric features**. All rolling and cumulative f
 | Log loss | Primary model-selection metric; rewards calibrated probabilities |
 | Accuracy | Fraction of exact argmax predictions |
 | Macro F1 | Unweighted average F1 across H/D/A; useful for draw sensitivity |
-| Brier score | Multiclass mean squared error between probabilities and one-hot truth |
 | Confusion matrix | Shows class-wise prediction behavior |
 
 Accuracy formula:
@@ -153,26 +152,26 @@ The baseline is the train class prior applied to every test match.
 
 ### Main model comparison (test split)
 
-| Model | Log loss | Accuracy | Macro F1 | Brier |
-|---|---:|---:|---:|---:|
-| Logistic regression | 0.9929 | 52.39% | 0.3904 | 0.5922 |
-| Random Forest | 0.9983 | 52.24% | 0.3890 | 0.5958 |
-| DNN (3-seed ensemble) | 0.9945 | 52.33% | 0.3889 | 0.5933 |
-| Prior baseline | 1.0751 | - | - | - |
+| Model | Log loss | Accuracy | Macro F1 |
+|---|---:|---:|---:|
+| Logistic regression | 0.9929 | 52.39% | 0.3904 |
+| Random Forest | 0.9983 | 52.24% | 0.3890 |
+| DNN (3-seed ensemble) | 0.9945 | 52.33% | 0.3889 |
+| Prior baseline | 1.0751 | - | - |
 
 ### Validation results
 
-| Model | Log loss | Accuracy | Macro F1 | Brier |
-|---|---:|---:|---:|---:|
-| Logistic regression | 0.9802 | 53.12% | 0.3962 | 0.5844 |
-| Random Forest | 0.9843 | 53.18% | 0.3963 | 0.5864 |
-| DNN (3-seed ensemble) | 0.9804 | 53.24% | 0.3959 | 0.5844 |
+| Model | Log loss | Accuracy | Macro F1 |
+|---|---:|---:|---:|
+| Logistic regression | 0.9802 | 53.12% | 0.3962 |
+| Random Forest | 0.9843 | 53.18% | 0.3963 |
+| DNN (3-seed ensemble) | 0.9804 | 53.24% | 0.3959 |
 
 ### Interpretation
 
 - All three models beat the prior baseline substantially on log loss.
 - Model performance is very similar. The DNN and logistic regression are effectively tied; Random Forest is slightly worse on log loss.
-- Accuracy is close across all models, so probability quality (log loss/Brier) is the more informative metric.
+- Accuracy is close across all models, so probability quality (log loss) is the more informative metric.
 
 ## Confusion Matrices (test split)
 
@@ -206,14 +205,14 @@ The models almost never predict draws under argmax. This is expected: draws are 
 
 ## Bookmaker Comparison
 
-`models/compare_bookmakers.py` compares model probabilities with normalized B365 closing odds on the same 3,497 test matches. The bookmaker benchmark is local-only and gitignored.
+`models/compare_models.py` compares model probabilities with normalized B365 pre-match odds on the same 3,497 test matches. The bookmaker benchmark is a local comparison script.
 
-| Predictor | Log loss | Accuracy | Brier | Acc gap vs B365 | Log-loss gap |
-|---|---:|---:|---:|---:|---:|
-| Logistic regression | 0.9929 | 52.39% | 0.5922 | -0.94 pp | +0.0206 |
-| Random Forest | 0.9983 | 52.24% | 0.5958 | -1.09 pp | +0.0261 |
-| DNN (3 seeds) | 0.9945 | 52.33% | 0.5933 | -1.00 pp | +0.0223 |
-| B365 closing odds | 0.9722 | 53.33% | 0.5783 | 0.00 | +0.0000 |
+| Predictor | Log loss | Accuracy | Acc gap vs B365 | Log-loss gap |
+|---|---:|---:|---:|---:|
+| Logistic regression | 0.9929 | 52.39% | -0.94 pp | +0.0206 |
+| Random Forest | 0.9983 | 52.24% | -1.09 pp | +0.0261 |
+| DNN (3 seeds) | 0.9945 | 52.33% | -1.00 pp | +0.0223 |
+| B365 pre-match odds | 0.9722 | 53.33% | 0.00 | +0.0000 |
 
 Paired log-loss test against B365:
 
@@ -262,7 +261,7 @@ net_outcome/
     train_logistic.py     # logistic regression training + tuning
     train_random_forest.py
     train_dnn.py
-    compare_bookmakers.py # local-only benchmark, gitignored
+    compare_models.py     # local benchmark against B365 odds
   scripts/
     download_data.py
     build_features.py
@@ -288,14 +287,14 @@ Run from the repository root with the repo-local virtual environment.
 Optional local bookmaker benchmark:
 
 ```bash
-.venv/bin/python models/compare_bookmakers.py 2>/dev/null
+.venv/bin/python models/compare_models.py 2>/dev/null
 ```
 
 ## Limitations and Future Work
 
 - **Draw prediction is weak:** argmax almost never selects draws; draw AUC is only slightly above random.
 - **Feature set is limited:** no xG, injuries, lineups, rest days, travel, red cards, or market movement features.
-- **No probability calibration layer:** temperature scaling or isotonic calibration could improve log loss/Brier.
+- **No probability calibration layer:** temperature scaling or isotonic calibration could improve log loss.
 - **Single train/val/test split:** useful for temporal realism, but more rolling-origin evaluations would give stronger confidence.
 - **Holdout not yet used as final report check:** 2026/27 should be evaluated only after freezing the project design.
-- **Bookmaker edge remains:** B365 closing odds are better calibrated and slightly more accurate than all three models.
+- **Bookmaker edge remains:** B365 pre-match odds are better calibrated and slightly more accurate than all three models.

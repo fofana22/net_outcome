@@ -39,13 +39,6 @@ def fit_model(X, y, C, class_weight):
     return model
 
 
-def brier_multiclass(y, proba):
-    # mean squared error between predicted probabilities and the one-hot truth
-    onehot = np.zeros_like(proba)
-    onehot[np.arange(len(y)), y] = 1
-    return np.mean(np.sum((proba - onehot) ** 2, axis=1))
-
-
 def evaluate(model, X, y, name):
     proba = model.predict_proba(X)
     pred = proba.argmax(axis=1)
@@ -54,7 +47,6 @@ def evaluate(model, X, y, name):
     print(f"  log loss : {log_loss(y, proba):.4f}")
     print(f"  accuracy : {accuracy_score(y, pred):.4f}")
     print(f"  macro F1 : {f1_score(y, pred, average='macro'):.4f}")
-    print(f"  brier    : {brier_multiclass(y, proba):.4f}")
     print()
 
     cm = confusion_matrix(y, pred)
