@@ -1,5 +1,11 @@
 # Net Outcome - Project Design and Results
 
+**Title:** Net Outcome: Forecasting Professional Football Match Outcomes with Logistic Regression, Random Forests, and a Neural Network
+
+**Authors:** Ahmed Afifi, Mohamed Abdulmonem, Omar Mouftah
+
+**Course:** ECE1513, Introduction to Machine Learning
+
 ## Overview
 
 Net Outcome is an ECE1513 project that forecasts professional football match outcomes as a three-class classification problem: **H** (home win), **D** (draw), **A** (away win).
@@ -9,6 +15,8 @@ The project compares three models with the same feature set and evaluation proto
 - Multinomial logistic regression
 - Random Forest
 - Feedforward DNN
+
+The DNN is the proposed approach; logistic regression and the random forest are the two alternatives used for comparison.
 
 Bet365 pre-match odds are used only as an external benchmark. They are **not** used as model features.
 
@@ -55,7 +63,7 @@ The feature table contains **20 numeric features**. All rolling and cumulative f
 
 ### Feature definitions
 
-- **Elo:** Team strength rating updated after each match. `elo_home` and `elo_away` are pre-match ratings.
+- **Elo:** Team strength rating updated after each match. `elo_home` and `elo_away` are pre-match ratings. Elo is the main concept imported from outside the course.
 - **PPG:** Points per game in the rolling window (win = 3, draw = 1, loss = 0).
 - **GF / GA:** Goals for / goals against in the rolling window.
 - **Season-to-date:** Matches played, points accumulated, and goal difference accumulated in the current season before the match.
@@ -73,7 +81,7 @@ The feature table contains **20 numeric features**. All rolling and cumulative f
 
 - **No cross-validation.** Tuning is done on the validation split only.
 - **Test is evaluated once** after selecting the final configuration.
-- **Holdout (2026/27)** is reserved for a final check after freezing the design.
+- **Holdout (2026/27)** is not used in the report; it remains untouched for a post-freeze check.
 
 ### Metrics
 
@@ -108,7 +116,7 @@ The baseline is the train class prior applied to every test match.
 - `max_iter = 5000`
 
 **Validation grid:** `C in {0.01, 0.1, 1.0, 10.0}`, `class_weight in {None, balanced}`.  
-`class_weight="balanced"` and L1 were tested and not selected.
+`class_weight="balanced"` worsened log loss, so it was not selected.
 
 ### 2. Random Forest
 
@@ -171,6 +179,20 @@ The baseline is the train class prior applied to every test match.
 - All three models beat the prior baseline substantially on log loss.
 - Model performance is very similar. The DNN and logistic regression are effectively tied; Random Forest is slightly worse on log loss.
 - Accuracy is close across all models, so probability quality (log loss) is the more informative metric.
+- Because validation log loss is the selection criterion, logistic regression is the final model.
+
+### League and season breakdown (test split)
+
+The Premier League and Bundesliga are the hardest leagues for all models (logistic log loss 1.0122 and 0.9999), while La Liga is the easiest (0.9783). Bet365 is better in all five leagues.
+
+By season, logistic regression scores 0.9899 in 2024/25 and 0.9958 in 2025/26, against 0.9655 and 0.9790 for the bookmaker.
+
+## Figures
+
+| Figure | File | Placement |
+|---|---|---|
+| Fig. 1 | `data/processed/dnn_loss_curve.png` | System Design, before Evaluation Metrics |
+| Fig. 2 | `reports/figures/fig_test_performance.png` | Results, before Concluding Remarks |
 
 ## Confusion Matrices (test split)
 
@@ -249,6 +271,16 @@ The logistic model made one argmax draw prediction on the test set:
 
 This analysis is a report note; it is not committed as a training/evaluation script.
 
+## Report Deliverable
+
+- **Google Doc:** https://docs.google.com/document/d/1u9atz5xyBBdIctnlfTavsg_7gOaN4gr2pe39GvuJBIA/edit
+- **Plain-text backup:** `REPORT.md`
+- **Length:** 4 pages excluding references, verified by PDF export.
+- **Sections:** Abstract, Introduction, System Design, Results, Concluding Remarks, References (9 entries).
+- **Abstract:** 207 words.
+- **Index Terms:** football analytics, match outcome prediction, multiclass classification, logistic regression, random forest, deep neural network, log loss, calibration.
+- **Figures:** the Doc has `[Figure 1 here]` and `[Figure 2 here]` placeholders; insert the files above the existing captions and delete the placeholder lines.
+
 ## Repository Layout
 
 ```text
@@ -260,11 +292,15 @@ net_outcome/
     train_logistic.py     # logistic regression training + tuning
     train_random_forest.py
     train_dnn.py
-    compare_models.py     # local benchmark against B365 odds
+    compare_models.py     # local benchmark against B365 odds (gitignored)
   scripts/
     download_data.py
     build_features.py
     preprocess.py
+  reports/
+    figures/
+      fig_test_performance.png
+  REPORT.md               # plain-text backup of the Google Doc report
   plan.txt
   README.md
   PROJECT_DESIGN.md
@@ -291,9 +327,9 @@ Optional local bookmaker benchmark:
 
 ## Limitations and Future Work
 
-- **Draw prediction is weak:** argmax almost never selects draws; draw AUC is only slightly above random.
+- **Draw prediction is weak:** argmax almost never selects draws; draw probability is usually below home/away even when a draw is likely.
 - **Feature set is limited:** no xG, injuries, lineups, rest days, travel, red cards, or market movement features.
 - **No probability calibration layer:** temperature scaling or isotonic calibration could improve log loss.
 - **Single train/val/test split:** useful for temporal realism, but more rolling-origin evaluations would give stronger confidence.
-- **Holdout not yet used as final report check:** 2026/27 should be evaluated only after freezing the project design.
+- **Holdout not yet used as a final report check:** the 2026/27 partial season (592 matches) is untouched; evaluate it only after the project is frozen.
 - **Bookmaker edge remains:** B365 pre-match odds are better calibrated and slightly more accurate than all three models.
