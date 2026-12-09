@@ -233,4 +233,4 @@ downloaded_files/
 *.lock
 
 # Local analysis scripts
-models/compare_bookmakers.py
+models/compare_models.py

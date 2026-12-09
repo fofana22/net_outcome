@@ -134,19 +134,18 @@ The baseline is the train class prior applied to every test match.
 **Architecture:** `MatchOutcomeNet(nn.Module)`
 
 - Input: 20 features
-- Hidden layer 1: Linear(20, 128) + ReLU + Dropout(0.3)
-- Hidden layer 2: Linear(128, 64) + ReLU + Dropout(0.3)
+- Hidden layer: Linear(20, 64) + ReLU
 - Output: Linear(64, 3)
 - Loss: `CrossEntropyLoss`
-- Optimizer: `Adam`, `lr = 3e-4`
+- Optimizer: `Adam`, `lr = 1e-3`
 - Batch size: 64
 - Max epochs: 150
 - Early stopping patience: 10 (validation loss)
 - Seeds: `[0, 1, 2]`; final probabilities are the mean across the 3 seeded models
 
-**Validation grid:** `hidden in {[64], [128, 64]}`, `dropout in {0.0, 0.2, 0.3}`, `lr in {1e-3, 3e-4}`.
+**Validation grid:** `hidden in {64, 128}`, `lr in {1e-3, 3e-4}`. No dropout; a compact network with early stopping was more stable than a larger, regularized one.
 
-**Implementation note:** Torch 2.2.2 on Intel Mac has a NumPy 2.x C-bridge warning. The DNN avoids the bridge by converting tensors through `.tolist()` and renormalizes float32 softmax outputs before log loss.
+**Implementation note:** Torch 2.2.2 on Intel Mac prints a harmless NumPy 2.x ABI warning on import; the script mutes stderr only around `import torch`. The DNN also converts tensors through `.tolist()` and renormalizes float32 softmax outputs before log loss.
 
 ## Results
 
@@ -156,7 +155,7 @@ The baseline is the train class prior applied to every test match.
 |---|---:|---:|---:|
 | Logistic regression | 0.9929 | 52.39% | 0.3904 |
 | Random Forest | 0.9983 | 52.24% | 0.3890 |
-| DNN (3-seed ensemble) | 0.9945 | 52.33% | 0.3889 |
+| DNN (3-seed ensemble) | 0.9950 | 52.22% | 0.3902 |
 | Prior baseline | 1.0751 | - | - |
 
 ### Validation results
@@ -165,7 +164,7 @@ The baseline is the train class prior applied to every test match.
 |---|---:|---:|---:|
 | Logistic regression | 0.9802 | 53.12% | 0.3962 |
 | Random Forest | 0.9843 | 53.18% | 0.3963 |
-| DNN (3-seed ensemble) | 0.9804 | 53.24% | 0.3959 |
+| DNN (3-seed ensemble) | 0.9803 | 53.21% | 0.4003 |
 
 ### Interpretation
 
@@ -197,9 +196,9 @@ Rows are actual classes, columns are predicted classes.
 
 | Actual \ Pred | H | D | A |
 |---|---:|---:|---:|
-| H | 1237 | 0 | 266 |
-| D | 587 | 0 | 295 |
-| A | 519 | 0 | 593 |
+| H | 1237 | 5 | 261 |
+| D | 591 | 3 | 288 |
+| A | 521 | 5 | 586 |
 
 The models almost never predict draws under argmax. This is expected: draws are common in the data (~25%) but rarely have the highest probability.
 
@@ -211,7 +210,7 @@ The models almost never predict draws under argmax. This is expected: draws are 
 |---|---:|---:|---:|---:|
 | Logistic regression | 0.9929 | 52.39% | -0.94 pp | +0.0206 |
 | Random Forest | 0.9983 | 52.24% | -1.09 pp | +0.0261 |
-| DNN (3 seeds) | 0.9945 | 52.33% | -1.00 pp | +0.0223 |
+| DNN (3 seeds) | 0.9950 | 52.22% | -1.12 pp | +0.0227 |
 | B365 pre-match odds | 0.9722 | 53.33% | 0.00 | +0.0000 |
 
 Paired log-loss test against B365:
@@ -220,7 +219,7 @@ Paired log-loss test against B365:
 |---|---:|---:|---:|
 | Logistic regression | +0.0206 | 7.55 | 55.2% |
 | Random Forest | +0.0261 | 9.13 | 55.7% |
-| DNN | +0.0223 | 8.24 | 54.4% |
+| DNN | +0.0227 | 7.63 | 52.0% |
 
 Notes:
 
