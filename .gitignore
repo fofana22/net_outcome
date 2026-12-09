@@ -233,4 +233,7 @@ downloaded_files/
 *.lock
 
 # Local analysis scripts
-models/compare_models.py
+#models/compare_models.py
+
+reports/
+REPORT.md
