@@ -6,12 +6,12 @@ RAW_PATH = BASE_DIR / "data" / "raw" / "all_matches.csv"
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 OUT_PATH = PROCESSED_DIR / "features.csv"
 
-# Elo settings
+# Elo settings, following the LeagueStats club method
+# https://leaguestats.online/football/elo/method/
 ELO_START = 1500
+ELO_PROMOTED = 1400  # promoted clubs start below the 1500 mean
 ELO_K = 20
 HOME_ADVANTAGE = 65
-SEASON_SHRINK = 1 / 3
-ELO_PROMOTED = ELO_START - 80
 
 ID_COLS = [
     "league",
@@ -69,7 +69,6 @@ def goal_multiplier(goal_diff):
 
 def add_elo(df):
     ratings = {}
-    last_season = {}
     home_ratings = []
     away_ratings = []
     first_season = df["season"].min()
@@ -77,13 +76,8 @@ def add_elo(df):
     for row in df.itertuples(index=False):
         for team in (row.home_team, row.away_team):
             if team not in ratings:
-                # teams that appear after the first season are newly promoted
+                # first-season clubs start level; later arrivals were promoted
                 ratings[team] = ELO_START if row.season == first_season else ELO_PROMOTED
-                last_season[team] = row.season
-            elif last_season[team] != row.season:
-                # shrink toward the mean between seasons
-                ratings[team] = ELO_START + (ratings[team] - ELO_START) * (1 - SEASON_SHRINK)
-                last_season[team] = row.season
 
         home_rating = ratings[row.home_team]
         away_rating = ratings[row.away_team]

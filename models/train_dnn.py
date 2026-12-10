@@ -64,7 +64,7 @@ def make_tensor(X, y):
     return TensorDataset(X_tensor, y_tensor)
 
 
-def train_model(X_train, y_train, X_val, y_val, hidden_dim, lr, seed):
+def train_model(X_train, y_train, X_val, y_val, hidden_dim, lr, seed, early_stopping=True):
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -110,10 +110,11 @@ def train_model(X_train, y_train, X_val, y_val, hidden_dim, lr, seed):
             stale = 0
         else:
             stale += 1
-            if stale >= PATIENCE:
+            if early_stopping and stale >= PATIENCE:
                 break
 
-    model.load_state_dict(best_state)
+    if early_stopping:
+        model.load_state_dict(best_state)
     return model, best_loss, best_epoch, train_losses, val_losses
 
 
