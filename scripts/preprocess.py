@@ -32,21 +32,18 @@ META_COLS = [
     "label",
 ]
 
-
 def split_matches(df):
     parts = {name: df[df["season"].isin(seasons)].copy() for name, seasons in SPLITS.items()}
     return parts
 
-
+# save the mean and sclae so we it can be used on future data (e.g. for betting odds)
 def save_scaler(scaler, features, path):
-    # keep the exact transform so training can be reproduced
     payload = {
         "features": features,
         "mean": scaler.mean_.tolist(),
         "scale": scaler.scale_.tolist(),
     }
     path.write_text(json.dumps(payload, indent=2))
-
 
 def main():
     df = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
@@ -64,8 +61,6 @@ def main():
     save_scaler(scaler, features, PROCESSED_DIR / "scaler.json")
 
     print(f"features: {len(features)}")
-    print(f"scaler fit on {len(parts['train'])} train rows")
-    print()
 
     for name, part in parts.items():
         scaled = part.copy()
@@ -74,18 +69,9 @@ def main():
         scaled.to_csv(out_path, index=False)
 
         shares = (part["result"].value_counts(normalize=True) * 100).round(1)
-        print(f"{name:8s} {len(part):5d} rows  "
-              f"H/D/A = {shares.get('H', 0):4.1f} / {shares.get('D', 0):4.1f} / {shares.get('A', 0):4.1f} %")
+        print(f"{name:8s} {len(part):5d} rows ")
 
-    print()
     train_scaled = scaler.transform(parts["train"][features])
-    print("scaled train mean ~ 0:", abs(train_scaled.mean(axis=0)).max() < 1e-9)
-    print("scaled train std  ~ 1:", abs(train_scaled.std(axis=0) - 1).max() < 1e-9)
-    print("scaler means match train means:",
-          abs(scaler.mean_ - parts["train"][features].mean().values).max() < 1e-9)
-    print()
-    print(f"saved to {PROCESSED_DIR}")
-
 
 if __name__ == "__main__":
     main()

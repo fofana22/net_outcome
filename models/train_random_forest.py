@@ -9,16 +9,15 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 CLASS_NAMES = np.array(["H", "D", "A"])
 
-# fixed settings, only the grid below is tuned
+# fixed
 N_ESTIMATORS = 300
 RANDOM_STATE = 42
 
-# small grid, scored on validation log loss
+# small grid for tuning, scored on validation log loss
 # class_weight="balanced" was tested and consistently worsened log loss, so it is not searched
 GRID_MAX_DEPTH = [None, 12]
 GRID_MIN_SAMPLES_LEAF = [1, 5, 10, 20, 30, 40]
 GRID_MAX_FEATURES = ["sqrt", 0.5]
-
 
 def load_split(name, features):
     df = pd.read_csv(PROCESSED_DIR / f"{name}.csv", parse_dates=["date"])
@@ -62,7 +61,7 @@ def evaluate(model, X, y, name):
 
 def print_top_importances(model, features, k=10):
     importance = pd.Series(model.feature_importances_, index=features).sort_values(ascending=False)
-    print(f"top {k} feature importances:")
+    print(f"top {k} feature importances (Gini):")
     for name, value in importance.head(k).items():
         print(f"  {name:22s} {value:.4f}")
     print()
@@ -111,14 +110,12 @@ def main():
     X_val, y_val, val = load_split("val", features)
     X_test, y_test, test = load_split("test", features)
 
-    print(f"features: {len(features)}")
-    print(f"train rows: {len(train)} | val rows: {len(val)} | test rows: {len(test)}")
     print(f"settings: n_estimators={N_ESTIMATORS}, random_state={RANDOM_STATE}")
     print()
 
     best = tune(X_train, y_train, X_val, y_val)
 
-    # refit the winning config on train, then look at val and test
+    # refit the winning config on train, and eval on val and test
     model = fit_model(X_train, y_train, best["max_depth"], best["min_samples_leaf"],
                       best["max_features"])
 
@@ -126,7 +123,7 @@ def main():
     evaluate(model, X_val, y_val, "val")
     evaluate(model, X_test, y_test, "test")
 
-    # reference point: predict the train class priors for every match
+    # predict the train class priors for every match for reference
     prior = np.bincount(y_train, minlength=3) / len(y_train)
     prior_proba = np.tile(prior, (len(y_test), 1))
     print(f"prior baseline test log loss: {log_loss(y_test, prior_proba):.4f}")

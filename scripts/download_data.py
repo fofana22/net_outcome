@@ -2,6 +2,10 @@ import soccerdata as sd
 import soccerdata.match_history as mh
 import pandas as pd
 from pathlib import Path
+import warnings
+import pandas as pd
+
+warnings.filterwarnings("ignore", category=pd.errors.PerformanceWarning)
 
 mh.MATCH_HISTORY_API = "https://football-data.co.uk"
 
@@ -16,19 +20,23 @@ LEAGUES = [
     "FRA-Ligue 1",
 ]
 
-# Explicit season strings like "1516" avoid ambiguity: soccerdata reads the
-# integer 2021 as the 2020/21 season, which duplicates 2020.
-SEASONS = [f"{year % 100:02d}{(year + 1) % 100:02d}" for year in range(2015, 2027)]
+FIRST_SEASON = 2015 # 2015/16
+LAST_SEASON = 2026  # 2026/27
 
+def season_code(start_year):
+    # football-data writes a season with the last two digits of both years: 2015/16 -> "1516"
+    end_year = start_year + 1
+    return f"{start_year % 100:02d}{end_year % 100:02d}"
 
+# soccerdata incorrectly labels 2021/2022 season as '2021' so we need to create our own labels
+SEASONS = [season_code(year) for year in range(FIRST_SEASON, LAST_SEASON + 1)]
+
+# Download all seasons for one league and save them as a CSV
 def download_league(league, seasons=SEASONS):
-    """Download all selected seasons for one league and save them as a CSV."""
-    print(f"Downloading {league} ...")
     reader = sd.MatchHistory(leagues=league, seasons=seasons)
     df = reader.read_games().reset_index()
 
-    # Some source CSVs start with a BOM ("\ufeffDiv"), which leaves the league
-    # column empty for that season. Each file is a single league, so fill it.
+    # Some source CSVs start with a BOM, which leaves the league column empty for that season
     df["league"] = df["league"].fillna(league)
 
     filename = league.lower().replace(" ", "_").replace("-", "_") + ".csv"
@@ -47,16 +55,12 @@ def main():
             df = download_league(league)
             all_games.append(df)
         except Exception as e:
-            print(f"  failed to download {league}: {e}")
+            print(f"failed to download {league}: {e}")
 
     if all_games:
         all_games = pd.concat(all_games, ignore_index=True)
         filepath = DATA_DIR / "all_matches.csv"
         all_games.to_csv(filepath, index=False)
-        print()
-        print(f"Saved {all_games.shape[0]} games to {filepath}")
-        print(all_games["season"].value_counts().sort_index().to_string())
-
 
 if __name__ == "__main__":
     main()

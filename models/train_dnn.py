@@ -3,8 +3,8 @@ import os
 import numpy as np
 import pandas as pd
 
-# torch 2.2.2 was built for NumPy 1.x, so importing it under NumPy 2 prints a harmless ABI
-# warning from numpy's C layer; mute stderr just for the import so script output stays clean
+# numpy version mismatch with pytorch causes warnings on intel mac
+# mute stderr for the import so script output is clean
 _saved_stderr = os.dup(2)
 _null_stderr = os.open(os.devnull, os.O_WRONLY)
 os.dup2(_null_stderr, 2)
@@ -26,14 +26,14 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 CLASS_NAMES = np.array(["H", "D", "A"])
 
-# fixed settings, only the grid below is tuned
+# fixed settings
 BATCH_SIZE = 64
 MAX_EPOCHS = 150
 PATIENCE = 10
 SEEDS = [0, 1, 2]
 
 # small grid, scored on validation log loss
-GRID_HIDDEN = [64, 128]
+GRID_HIDDEN = [32, 64, 128]
 GRID_LR = [1e-3, 3e-4]
 
 
@@ -58,7 +58,6 @@ def load_split(name, features):
 
 
 def make_tensor(X, y):
-    # torch 2.2 is the last Intel-Mac build and needs NumPy 1.x, so go through lists
     X_tensor = torch.tensor(X.tolist(), dtype=torch.float32)
     y_tensor = torch.tensor(y.tolist(), dtype=torch.long)
     return TensorDataset(X_tensor, y_tensor)
@@ -138,8 +137,6 @@ def plot_losses(train_losses, val_losses, path, title):
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
-    print(f"loss curve saved to {path}")
-    print()
 
 
 def evaluate(proba, y, name):
@@ -183,10 +180,9 @@ def tune(X_train, y_train, X_val, y_val):
             })
 
     results = sorted(results, key=lambda row: row["val_log_loss"])
-    print(f"{'hidden':>8} {'lr':>8} {'val log loss':>14} {'std':>7} {'val acc':>8} {'epoch':>6}")
+    print(f"{'hidden':>8} {'lr':>8} {'val log loss':>14} {'val acc':>8} {'epoch':>6}")
     for row in results:
-        print(f"{row['hidden']:8d} {row['lr']:8.0e} "
-              f"{row['val_log_loss']:14.4f} {row['val_log_loss_std']:7.4f} "
+        print(f"{row['hidden']:8d} {row['lr']:8.0e} {row['val_log_loss']:14.4f} "
               f"{row['val_accuracy']:8.4f} {row['best_epoch']:6d}")
 
     print()
@@ -204,11 +200,7 @@ def main():
     X_val, y_val, val = load_split("val", features)
     X_test, y_test, test = load_split("test", features)
 
-    print(f"features: {len(features)}")
-    print(f"train rows: {len(train)} | val rows: {len(val)} | test rows: {len(test)}")
-    print(f"settings: batch_size={BATCH_SIZE}, max_epochs={MAX_EPOCHS}, "
-          f"patience={PATIENCE}, seeds={SEEDS}")
-    print()
+    print(f"settings: batch_size={BATCH_SIZE}, max_epochs={MAX_EPOCHS}, patience={PATIENCE}, seeds={SEEDS}")
 
     best = tune(X_train, y_train, X_val, y_val)
 
@@ -233,11 +225,10 @@ def main():
     plot_losses(train_losses, val_losses, PROCESSED_DIR / "dnn_loss_curve.png",
                 f"DNN training (seed {best_seed})")
 
-    # reference point: predict the train class priors for every match
+    # predict the train class priors for every match
     prior = np.bincount(y_train, minlength=3) / len(y_train)
     prior_proba = np.tile(prior, (len(y_test), 1))
     print(f"prior baseline test log loss: {log_loss(y_test, prior_proba):.4f}")
-    print()
 
 
 if __name__ == "__main__":

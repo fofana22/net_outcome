@@ -1,0 +1,214 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+
+% allow text and floats to share pages more freely (float-heavy paper)
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+
+\begin{document}
+
+\title{Net Outcome: Forecasting Professional Football Match Outcomes Using Machine Learning}
+
+\author{\IEEEauthorblockN{Ahmed Afifi, Omar Mouftah, Mohammed Abdulmunem}
+}
+
+\maketitle
+
+\begin{abstract}
+Forecasting professional football match outcomes is important to clubs, analysts, and the betting industry, where bookmakers invest significant resources in setting accurate odds. Match outcomes are inherently uncertain and influenced by numerous interacting factors, making traditional rule-based approaches less effective, whereas machine learning can identify predictive patterns from historical data. This project formulates football match prediction as a three-class classification problem (home win, draw, and away win) using 20,241 matches from the five major European football leagues. Each match is represented by 20 pre-match features comprising home and away Elo ratings, rolling team form over the previous five and ten matches, and season-to-date statistics. Three machine learning models are implemented and compared: multinomial logistic regression, Random Forest, and a feedforward deep neural network (DNN). A chronological training, validation, and test split is employed to prevent data leakage, with multiclass log loss selected as the primary evaluation metric. Logistic regression achieves the best test performance, with a log loss of 0.9929 and an accuracy of 52.39\%, followed by the DNN (0.9949, 52.24\%) and Random Forest (0.9983, 52.24\%). All three models outperform the class-prior baseline but struggle to predict draws, limiting macro F1-scores to approximately 0.39. Logistic regression achieves performance comparable to the Bet365 benchmark (0.9722, 53.33\%), despite relying solely on historical team performance data. These findings suggest that further improvements may depend more on the quality and diversity of the available features than on increasing model complexity.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Machine learning, football match prediction, sports analytics, multiclass classification, Elo ratings, logistic regression, Random Forest, deep neural networks, feature importance.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Football is one of the most widely followed sports in the world, generating extensive amounts of data through domestic and international competitions. The increasing availability of historical match statistics has made quantitative analysis an important tool for understanding team performance, identifying competitive trends, and anticipating future results.
+
+Football is characterized by relatively low-scoring matches, where individual events can significantly influence the final outcome. Even teams with superior historical performance can lose against weaker opponents, making reliable predictions particularly challenging. Existing forecasting approaches include statistical methods such as Poisson-based models \cite{dixon}, team rating systems such as Elo \cite{elo,hvattum}, and bookmaker probability estimates. Although these approaches provide useful predictions, individual rating systems may not fully account for changes in team form or interactions between multiple performance indicators. Machine learning offers an opportunity to address these limitations by combining different sources of historical information and learning their relationships with match outcomes \cite{hubacek}.
+
+The proposed approach aims to develop a predictive model that estimates match outcome probabilities using only information available before kickoff, independently of bookmaker odds. By combining long-term indicators of team strength with short-term performance statistics, the model aims to capture different aspects of a team's competitive ability.
+
+A feedforward deep neural network (DNN) is initially proposed due to its ability to capture nonlinear relationships and interactions between input features. Multinomial logistic regression and Random Forest are considered as alternative solutions to evaluate the effectiveness of different machine learning approaches. The primary objective is to develop a reliable predictive model capable of estimating football match outcome probabilities using historical team performance data. The predictions are also compared against bookmaker estimates to assess the effectiveness of the proposed approach relative to an established industry benchmark.
+
+\section{System Design}
+
+\subsection{Data and Splits}
+
+We use match results and odds for the Premier League, La Liga, Ligue 1, Bundesliga, and Serie A from football-data.co.uk \cite{footballdata}, seasons 2015/16 to 2026/27, giving 20,359 raw matches. Removing matches in which either team has no earlier match in the dataset drops 118, leaving 20,241 matches with no missing features. The classes are imbalanced: 44.10\% H, 25.03\% D, and 30.86\% A.
+
+The split is time chronological: training on 2015/16--2021/22 (12,583 matches), validating on 2022/23--2023/24 (3,569), and testing on 2024/25--2025/26 (3,497). The partial 2026/27 season (592 matches) is held out and unused since it is ongoing. We avoid cross-validation because shuffled folds would train on matches played after the ones being predicted, which violates the goal of the project. Hyperparameters are chosen on validation log loss alone, and the test set is scored once, after the configuration (weights and hyperparameters) is frozen.
+
+\subsection{Features}
+
+We build 20 features from information available before kickoff. (i) Two Elo ratings, an overall strength rating that is updated after every match \cite{elo,hvattum}. Each team starts at 1500 (teams that first appear in the data after the first season, mostly promoted clubs, start at 1400). After each match the home team's rating changes by $K \cdot g \cdot (S - E)$ and the away team's by the opposite amount. Ratings carry over unchanged from one season to the next. The full formula with the constants used is explained in the LeagueStats Elo method page \cite{leaguestats}. Promoted teams start at 1400: LeagueStats starts a club first seen in the second division at 1380 \cite{leaguestats}, and we add 20 points because a promoted club should be stronger than a typical second-division entrant. This starting value is our own choice and was neither tuned nor researched, since published systems already hold a rating for second-division clubs and need no default. (ii) Twelve rolling-form features: points per game, goals for, and goals against over each team's last 5 and 10 matches. (iii) Six season-to-date features: matches played, points, and goal difference for each team.
+
+Every value uses only matches played before the one being predicted. We excluded referee identity, rest days, and travel from the features to simplify models. League indicators, principal component analysis, and shot and corner counts gave no measurable validation gain, so we kept the simpler design. A scaler fit on the training split only \cite{pedregosa} standardises all features.
+
+\subsection{Models and Hyperparameters}
+
+Our primary model is the DNN. We picked this approach because it learns interactions without hand engineering and finds patterns linear models cannot. The network has one hidden layer of 64 ReLU units and three output logits, which a softmax turns into probabilities. We train with the Adam optimizer \cite{kingma} at learning rate 0.001, batch size 64, and cross-entropy loss for up to 150 epochs. We use early stopping; training stops when validation loss has not improved for 10 epochs and the best checkpoint is restored (Fig.~\ref{fig:dnneloss}). We searched width $\{32,64,128\}$ and learning rate $\{0.001,0.0003\}$; width 64 and 0.001 won. We kept the network small and used no dropout; with 20 inputs and a noisy target, early stopping was enough, and an earlier two-layer model with dropouts of 0.0--0.3 did not beat our single hidden-layer model.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{fig1_dnn_loss.png}
+\caption{Training and validation cross-entropy for the selected DNN configuration (best seed). Validation loss reaches its minimum early and then rises while training loss keeps falling, so early stopping restores the best checkpoint.}
+\label{fig:dnneloss}
+\end{figure}
+
+We improved the model by using ensemble learning (beyond the course). A single network's probabilities depend on its random initialisation and mini-batch order. We therefore train 3 networks with seeds 0, 1, and 2 and average their predicted probabilities \cite{deepens}. Three seeds is a cost-limited compromise; a five-network ensemble did not reduce the validation loss.
+
+\emph{Alternative 1:} Multinomial Logistic Regression provides a simpler, linear alternative to the proposed DNN. It uses a softmax function to estimate the probabilities of a home win, draw, or away win as a linear function of the input features. Unlike the DNN, which can learn nonlinear relationships and interactions between features through its hidden layer, logistic regression assumes that the relationship between the features and class probabilities can be represented linearly. However, its simplicity makes it computationally efficient, easier to interpret, and less complex to train. We apply L2 regularisation to limit the influence of individual features (Elo rating) and control model complexity.
+
+\emph{Alternative 2:} A random forest provides a tree-based alternative to both logistic regression and the DNN \cite{breiman}. Unlike logistic regression, which models linear relationships, decision trees can learn nonlinear decision boundaries and interactions between features without requiring them to be specified manually. A random forest combines multiple decision trees, each trained on a bootstrap sample of the training data \cite{bagging} and considering a random subset of features at each split. This introduces diversity among the trees, while averaging their predictions helps reduce variance. Our implementation uses 300 trees, with the number of candidate features at each split set to the square root of the total number of features $\sqrt{d}$ \cite{breiman}. Compared with the DNN, the random forest does not rely on a neural network architecture or gradient-based training; instead, it learns through a collection of decision rules.
+
+\begin{table}[t]
+\centering
+\caption{Hyperparameters searched on the validation set and the values selected.}
+\label{tab:hp}
+\footnotesize
+\sloppy
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{2.95cm}>{\raggedright\arraybackslash}p{2.45cm}@{}}
+\hline
+Model & Searched & Selected \\
+\hline
+DNN & width in $\{32,64,128\}$; learning rate in $\{0.001,0.0003\}$ & width 64; lr 0.001 (3-seed ensemble) \\
+Logistic regression & $C$ in $\{0.01,0.1,1,10\}$; class weight in \{none, balanced\} & $C=0.1$; no class weight \\
+Random forest & max depth in \{none, 12\}; min samples per leaf in $\{1,5,10,20,30,40\}$; features per split in $\{\sqrt{d},d/2\}$ & depth none; leaf 30; $\sqrt{d}$ (300 trees fixed) \\
+\hline
+\end{tabular}
+\end{table}
+
+We select the final model by choosing the best validation log loss: 0.9802 for logistic regression, 0.9803 for the DNN, and 0.9843 for the random forest. Logistic regression barely beats the DNN, but its simplicity is a further reason to prefer it.
+
+\section{Results}
+
+The performance of the three machine learning models was evaluated using multiclass log loss, classification accuracy, macro F1-score, and confusion matrices. Log loss was selected as the primary evaluation metric because it is a strictly proper scoring rule \cite{scoring} that assesses the quality of predicted probabilities while penalizing confident incorrect predictions. Classification accuracy measures the proportion of correctly predicted match outcomes, where the predicted class corresponds to the outcome with the highest probability. Macro F1-score provides a balanced evaluation across all three outcome classes by assigning equal importance to home wins, draws, and away wins. Confusion matrices were also used to examine class-specific performance and identify common prediction errors.
+
+All models were evaluated on the same test dataset of 3,497 matches from the 2024/25 and 2025/26 seasons. Hyperparameter selection was performed exclusively on the validation dataset to prevent test data leakage.
+
+\begin{table*}[!t]
+\centering
+\caption{Validation (V) and test (T) performance. Best test values are in bold.}
+\label{tab:perf}
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\hline
+ & \multicolumn{2}{c}{Log loss} & \multicolumn{2}{c}{Accuracy (\%)} & \multicolumn{2}{c}{Macro F1} \\
+\cline{2-7}
+Model & V & T & V & T & V & T \\
+\hline
+Logistic regression & 0.9802 & \textbf{0.9929} & 53.12 & \textbf{52.39} & 0.3962 & \textbf{0.3904} \\
+Random forest & 0.9843 & 0.9983 & 53.18 & 52.24 & 0.3963 & 0.3890 \\
+DNN (3 seeds) & 0.9803 & 0.9949 & 53.21 & 52.24 & 0.4003 & \textbf{0.3904} \\
+Prior baseline & -- & 1.0751 & -- & -- & -- & -- \\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Training and Validation Performance}
+
+As shown in Fig.~\ref{fig:lossmodels}, logistic regression demonstrates stable convergence, with training and validation losses stabilizing after approximately 20 iterations. Random forest achieves a substantially lower training loss, but the persistent gap between training and validation losses indicates a degree of overfitting. Similarly, the DNN training loss continues to decrease while validation loss fluctuates after the initial epochs. Early stopping was therefore applied to retain the best-performing model for each random seed and limit overfitting.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig2_loss_models.png}
+\caption{Training and validation log loss for logistic regression, Random Forest, and DNN.}
+\label{fig:lossmodels}
+\end{figure*}
+
+\subsection{Overall Test Performance}
+
+All three models outperform the class-prior reference, demonstrating the predictive value of the engineered features (Fig.~\ref{fig:testperf}). Logistic regression achieves the highest accuracy of 52.4\% and the lowest log loss of 0.993 among the implemented models. Despite their greater complexity, Random Forest and the DNN achieve similar but slightly inferior performance. This suggests that much of the predictive information within the selected features can be captured by a linear model and that feature availability may be a greater limitation than model complexity.
+
+Bet365 achieves an accuracy of 53.3\% and a log loss of 0.972. The small accuracy gap of 0.9 percentage points is encouraging, considering that the implemented models rely exclusively on historical team performance, while bookmakers may have access to additional information such as injuries, confirmed lineups, and market activity.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{fig3_test_perf.png}
+\caption{Comparison of test log loss and classification accuracy across the implemented models and Bet365.}
+\label{fig:testperf}
+\end{figure}
+
+\subsection{Class-Level Performance}
+
+As illustrated in Fig.~\ref{fig:confusion}, all three models demonstrate stronger performance when predicting home wins than away wins, with draws representing the primary classification weakness. Logistic regression, Random Forest, and the DNN predict only 1, 4, and 14 draws, respectively, out of 3,497 matches. Although logistic regression correctly classified its only predicted draw, its recall for this class remains extremely low. This occurs because draws rarely receive the highest predicted probability among the three possible outcomes. These findings highlight the limitations of accuracy as a standalone evaluation metric.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\columnwidth]{fig4_confusion.png}
+\caption{Test confusion matrices for logistic regression, Random Forest, and DNN, where H, D, and A represent home wins, draws, and away wins, respectively.}
+\label{fig:confusion}
+\end{figure}
+
+\subsection{Feature Importance}
+
+Feature importance analysis was conducted on logistic regression, the best-performing model, using the mean absolute coefficients of the input features. As shown in Fig.~\ref{fig:importance}, away and home Elo ratings were the most influential features, with coefficients of 0.314 and 0.278, respectively, followed by the away team's season-to-date points (0.247). Other features, including goal difference, matches played, and recent form, exhibited considerably lower coefficient magnitudes. The coefficient signs also aligned with expectations, as higher home Elo ratings favoured home wins, while higher away Elo ratings favoured away wins. These findings highlight the importance of Elo ratings in capturing relative team strength and suggest that long-term team performance is more influential than short-term form in the model's predictions.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\columnwidth]{fig5_importance.png}
+\caption{Feature importance for logistic regression: (a) top eight features ranked by mean absolute coefficient magnitude; (b) increase in validation log loss when each feature group is shuffled.}
+\label{fig:importance}
+\end{figure}
+
+\section{Concluding Remarks}
+
+This project investigated the effectiveness of machine learning in predicting professional football match outcomes through a comparison of multinomial logistic regression, Random Forest, and a feedforward deep neural network. Despite the ability of the nonlinear models to capture complex feature interactions, logistic regression achieved the best overall performance, closely approaching the Bet365 bookmaker benchmark using only historical team performance data. The comparable performance across all three models suggests that increasing model complexity does not necessarily improve predictive accuracy. Furthermore, feature importance analysis identified Elo ratings as the most influential predictors, highlighting the importance of effective feature engineering in representing relative team strength.
+
+The main limitation across all three models was their inability to reliably predict draws. Future work could address this limitation by exploring alternative classification strategies, applying calibration methods such as temperature scaling \cite{guo}, and incorporating additional pre-match information, such as historical expected goals (xG), player injuries, confirmed lineups, rest days, and fixture congestion. Expanding the dataset to include more leagues and seasons, while accounting for league-specific characteristics, could further improve model generalization. Overall, the findings suggest that improving the quality and diversity of input features may be more beneficial for football match prediction than increasing model complexity alone.
+
+\begin{thebibliography}{13}
+
+\bibitem{dixon}
+M. J. Dixon and S. G. Coles, ``Modelling association football scores and inefficiencies in the football betting market,'' \emph{J. Roy. Stat. Soc. C}, vol. 46, no. 2, pp. 265--280, 1997.
+
+\bibitem{elo}
+A. E. Elo, \emph{The Rating of Chessplayers, Past and Present}. New York, NY, USA: Arco, 1978.
+
+\bibitem{hvattum}
+L. M. Hvattum and H. Arntzen, ``Using ELO ratings for match result prediction in association football,'' \emph{Int. J. Forecasting}, vol. 26, no. 3, pp. 460--470, 2010.
+
+\bibitem{hubacek}
+H. Hub\'{a}\v{c}ek, G. \v{S}ourek, and F. \v{Z}elezn\'{y}, ``Learning to predict soccer results from relational data with gradient boosted trees,'' \emph{Mach. Learn.}, vol. 108, pp. 29--47, 2019.
+
+\bibitem{bagging}
+L. Breiman, ``Bagging predictors,'' \emph{Mach. Learn.}, vol. 24, no. 2, pp. 123--140, 1996.
+
+\bibitem{deepens}
+B. Lakshminarayanan, A. Pritzel, and C. Blundell, ``Simple and scalable predictive uncertainty estimation using deep ensembles,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 30, 2017.
+
+\bibitem{scoring}
+T. Gneiting and A. E. Raftery, ``Strictly proper scoring rules, prediction, and estimation,'' \emph{J. Am. Stat. Assoc.}, vol. 102, no. 477, pp. 359--378, 2007, doi: 10.1198/016214506000001437.
+
+\bibitem{footballdata}
+Football-Data.co.uk, ``Football data: historical results and odds,'' 2026. [Online]. Available: \url{https://www.football-data.co.uk/}
+
+\bibitem{leaguestats}
+LeagueStats, ``How LeagueStats Elo ratings work,'' 2026. [Online]. Available: \url{https://leaguestats.online/football/elo/method/}
+
+\bibitem{pedregosa}
+F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+
+\bibitem{kingma}
+D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2015.
+
+\bibitem{breiman}
+L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001.
+
+\bibitem{guo}
+C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2017, pp. 1321--1330.
+
+\end{thebibliography}
+
+\end{document}

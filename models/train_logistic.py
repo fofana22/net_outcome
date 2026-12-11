@@ -9,16 +9,15 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 CLASS_NAMES = np.array(["H", "D", "A"])
 
-# fixed settings, only the grid below is tuned
+# fixed
 MAX_ITER = 5000
 
-# small grid, scored on validation log loss
+# small grid for tuning, scored on validation log loss
 GRID_C = [0.01, 0.1, 1.0, 10.0]
 GRID_CLASS_WEIGHT = [None, "balanced"]
 
 # differences below this are noise, so prefer stronger shrinkage
 TIE_TOLERANCE = 0.0005
-
 
 def load_split(name, features):
     df = pd.read_csv(PROCESSED_DIR / f"{name}.csv", parse_dates=["date"])
@@ -28,11 +27,10 @@ def load_split(name, features):
 
 
 def fit_model(X, y, C, class_weight):
-    # lbfgs is the standard solver for multinomial l2 logistic regression
     model = LogisticRegression(
         C=C,
         class_weight=class_weight,
-        solver="lbfgs",
+        solver="lbfgs",     # lbfgs is the standard solver for multinomial l2 logistic regression
         max_iter=MAX_ITER,
     )
     model.fit(X, y)
@@ -96,7 +94,7 @@ def tune(X_train, y_train, X_val, y_val):
     near_best = [row for row in results if row["val_log_loss"] <= best_loss + TIE_TOLERANCE]
     best = min(near_best, key=lambda row: row["C"])
     print(f"lowest val log loss: {best_loss:.4f}")
-    print(f"best config: C={best['C']:g}, penalty=l2, "
+    print(f"best config: C={best['C']:g},"
           f"class_weight={best['class_weight']}, val log loss={best['val_log_loss']:.4f}")
     print()
 
@@ -109,10 +107,6 @@ def main():
     X_val, y_val, val = load_split("val", features)
     X_test, y_test, test = load_split("test", features)
 
-    print(f"features: {len(features)}")
-    print(f"train rows: {len(train)} | val rows: {len(val)} | test rows: {len(test)}")
-    print()
-
     best = tune(X_train, y_train, X_val, y_val)
 
     # refit the winning config on train, then look at val and test
@@ -122,7 +116,7 @@ def main():
     evaluate(model, X_val, y_val, "val")
     evaluate(model, X_test, y_test, "test")
 
-    # reference point: predict the train class priors for every match
+    # predict the train class priors for every match
     prior = np.bincount(y_train, minlength=3) / len(y_train)
     prior_proba = np.tile(prior, (len(y_test), 1))
     print(f"prior baseline test log loss: {log_loss(y_test, prior_proba):.4f}")

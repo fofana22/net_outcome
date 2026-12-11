@@ -7,9 +7,8 @@ PROCESSED_DIR = BASE_DIR / "data" / "processed"
 OUT_PATH = PROCESSED_DIR / "features.csv"
 
 # Elo settings, following the LeagueStats club method
-# https://leaguestats.online/football/elo/method/
 ELO_START = 1500
-ELO_PROMOTED = 1400  # promoted clubs start below the 1500 mean
+ELO_PROMOTED = 1400
 ELO_K = 20
 HOME_ADVANTAGE = 65
 
@@ -50,16 +49,15 @@ FEATURE_COLS = [
 
 
 def load_matches():
-    # keep match info, goals and result; drop odds, referee, xG and the BOM column
+    # keep match info, goals and result columns
     df = pd.read_csv(RAW_PATH, parse_dates=["date"], low_memory=False)
     df = df[["league", "season", "date", "home_team", "away_team", "FTHG", "FTAG", "FTR"]].copy()
     df = df.rename(columns={"FTHG": "home_goals", "FTAG": "away_goals", "FTR": "result"})
     df = df.sort_values("date").reset_index(drop=True)
     return df
 
-
+# using a goal multiplier to offer more elo for bigger wins (LeagueStat)
 def goal_multiplier(goal_diff):
-    # bigger wins move the rating more
     if goal_diff <= 1:
         return 1.0
     if goal_diff == 2:
@@ -135,7 +133,7 @@ def add_team_features(long):
     # matches played in the dataset before this one
     long["matches_before"] = long.groupby("team", sort=False).cumcount()
 
-    # rolling form over the last 5 and 10 matches, current match excluded
+    # rolling form over the last 5 and 10 matches
     for window in (5, 10):
         for stat, name in [("points", "ppg"), ("goals_for", "gf"), ("goals_against", "ga")]:
             long[f"{name}_{window}"] = (
@@ -204,24 +202,9 @@ def main():
     df = df[ID_COLS + FEATURE_COLS]
     df.to_csv(OUT_PATH, index=False)
 
-    print()
-    print(f"saved {len(df)} matches x {len(FEATURE_COLS)} features to {OUT_PATH}")
-    print("total columns:", df.shape[1])
-    print("missing feature values:", int(df[FEATURE_COLS].isna().sum().sum()))
-    print("date sorted:", bool(df["date"].is_monotonic_increasing))
-    print()
+    print("total columns:", df.shape[1], "\tfeatures:", len(FEATURE_COLS))
     print("class balance (%):")
     print((df["result"].value_counts(normalize=True) * 100).round(1).to_string())
-    print()
-    print("matches per season:")
-    print(df.groupby("season").size().to_string())
-    print()
-    print("elo range:", round(df["elo_home"].min(), 1), "to", round(df["elo_home"].max(), 1))
-    print()
-    print("leakage check (should be small, not ~1):")
-    print("  corr(home_gf_5, home_goals):", round(df["home_gf_5"].corr(df["home_goals"]), 3))
-    print("  corr(away_gf_5, away_goals):", round(df["away_gf_5"].corr(df["away_goals"]), 3))
-
 
 if __name__ == "__main__":
     main()
